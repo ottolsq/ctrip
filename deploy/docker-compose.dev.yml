@@ -1,0 +1,72 @@
+name: ctrip-dev
+
+# 本地开发用中间件容器：MySQL / Redis / RabbitMQ
+# 启动：cd deploy; docker compose -f docker-compose.dev.yml up -d  （自动读取同目录 .env）
+# 停止并保留数据：docker compose -f docker-compose.dev.yml down
+# 停止并清空数据：docker compose -f docker-compose.dev.yml down -v
+#
+# 版本与 INSTALL.md 的组件版本表保持一致；升级镜像时同步改两边。
+services:
+  mysql:
+    image: mysql:8.4.13
+    container_name: ctrip-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 设置}
+      MYSQL_DATABASE: ctrip
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../ctrip-backend/docs/SQL:/init-sql:ro
+      - ./docker/mysql-init.sh:/docker-entrypoint-initdb.d/00-import.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+
+  redis:
+    image: redis:8.10.3
+    container_name: ctrip-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--protected-mode", "no"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    container_name: ctrip-rabbitmq
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./docker/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:

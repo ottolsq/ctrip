@@ -2,3 +2,5 @@
 /docs/
 .superpowers/
 /deploy/run/
+/deploy/.env
+/temp/
