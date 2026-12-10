@@ -9,7 +9,7 @@
 | Spring Boot jar | Windows，`ctrip-backend/target/backend-*.jar` | 8081 |
 | nginx（用户态，无需 sudo） | WSL `~/.local/ctrip-nginx` | 8088 |
 | 前端静态文件 | WSL `~/.local/state/ctrip-deploy/html`（来自 `ctrip-frontend/dist`） | 由 nginx 托管 |
-| MySQL / Redis / RabbitMQ | WSL 现有服务 | 3306 / 6379 / 5672 |
+| MySQL / Redis / RabbitMQ | WSL Docker 容器，`deploy/docker-compose.dev.yml` | 3306 / 6379 / 5672 |
 
 nginx 将 `/api/`、`/uploads/` 反代到 `127.0.0.1:8081`，其余路径走 SPA `index.html`。
 
@@ -23,7 +23,7 @@ nginx 将 `/api/`、`/uploads/` 反代到 `127.0.0.1:8081`，其余路径走 SPA
 ## 构建
 
 ```bash
-cd c:/Users/ottol/myproject/ctrip
+# 在仓库根目录执行
 bash deploy/build.sh
 ```
 

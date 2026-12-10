@@ -3,8 +3,9 @@
 ## 命令
 
 ```powershell
-# 中间件（从 Windows 启动 WSL2 服务）
-wsl -d Ubuntu-24.04 -u root -- bash -lc 'systemctl start mysql redis-server rabbitmq-server'
+# 中间件（WSL2 内的 Docker 容器，首次先按 INSTALL.md 准备 deploy/.env）
+.\deploy\middleware.ps1 up      # 启动并显示状态
+.\deploy\middleware.ps1 status  # 容器状态 + 端口可达性 + WSL 是否在线
 ```
 
 ```powershell
