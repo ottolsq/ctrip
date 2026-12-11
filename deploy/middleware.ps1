@@ -2,7 +2,7 @@
 #
 # Runs docker compose inside WSL2 from a Windows shell, so you do not have to
 # type "wsl -d <distro> --cd /mnt/c/... -- docker compose ..." every time.
-# Prereq: Docker Engine in WSL (see INSTALL.md) and deploy/.env prepared.
+# Prereq: Docker Engine in WSL (see INSTALL.md) and .env at the repo root (copy .env.example).
 #
 # Usage:
 #   .\middleware.ps1 up          start and show status
@@ -35,11 +35,25 @@ if ($windowsPath -notmatch '^([A-Za-z]):\\(.*)$') {
 }
 $linuxPath = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
 
-$envFile = Join-Path $windowsPath '.env'
+# Env file: prefer <repo>/.env (shared with the backend), fall back to deploy/.env.
+$repoRoot = Split-Path -Parent $windowsPath
+$envFile = Join-Path $repoRoot '.env'
+if (-not (Test-Path -LiteralPath $envFile)) {
+    $legacyEnvFile = Join-Path $windowsPath '.env'
+    if (Test-Path -LiteralPath $legacyEnvFile) {
+        $envFile = $legacyEnvFile
+        Write-Host "Note: using legacy $envFile; prefer moving it to $repoRoot\.env"
+    }
+}
+
+if ($envFile -notmatch '^([A-Za-z]):\\(.*)$') {
+    throw "Only Windows drive paths are supported, got: $envFile"
+}
+$linuxEnvFile = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
 
 function Invoke-Compose {
     param([string[]]$ComposeArgs)
-    $wslArgs = @('-d', $Distro, '--cd', $linuxPath, '--', 'docker', 'compose', '-f', 'docker-compose.dev.yml') + $ComposeArgs
+    $wslArgs = @('-d', $Distro, '--cd', $linuxPath, '--', 'docker', 'compose', '-f', 'docker-compose.dev.yml', '--env-file', $linuxEnvFile) + $ComposeArgs
     & wsl.exe @wslArgs
     if ($LASTEXITCODE -ne 0) {
         throw "docker compose $($ComposeArgs -join ' ') failed (exit $LASTEXITCODE)"
@@ -56,7 +70,7 @@ function Test-Ports {
 switch ($Action) {
     'up' {
         if (-not (Test-Path -LiteralPath $envFile)) {
-            throw "Missing $envFile. Copy .env.example and set MYSQL_ROOT_PASSWORD first."
+            throw "Missing $envFile. Copy .env.example at the repo root and set MYSQL_ROOT_PASSWORD first."
         }
         Invoke-Compose @('up', '-d')
         Invoke-Compose @('ps')

@@ -19,7 +19,7 @@
 
 ## 2. 启动与停止中间件
 
-首次启动前准备环境变量文件 `deploy/.env`（已加入 `.gitignore`）：从 `deploy/.env.example` 复制，填入 `MYSQL_ROOT_PASSWORD`，取值与 `application.properties` 的本地口令一致，否则后端连不上。
+首次启动前准备仓库根目录的 `.env`（已加入 `.gitignore`）：从根目录 `.env.example` 复制，填入 `MYSQL_ROOT_PASSWORD` 与 `DB_PASSWORD`（取同一口令，否则后端连不上）。中间件脚本和后端读同一份文件；变量清单见第 5 节末尾。旧位置 `deploy/.env` 仍被 `middleware.ps1` 识别并提示迁移，但后端只读根目录这份。
 
 Windows 侧推荐用仓库里的 `deploy/middleware.ps1`，它会自动把仓库路径换算成 WSL 路径再调用 docker compose，省去手写 `wsl --cd`：
 
@@ -36,11 +36,12 @@ Windows 侧推荐用仓库里的 `deploy/middleware.ps1`，它会自动把仓库
 也可以直接进 WSL，在仓库的 `deploy` 目录执行等效命令：
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d      # 启动
-docker compose -f docker-compose.dev.yml ps         # 状态（healthy 才算就绪）
-docker compose -f docker-compose.dev.yml logs -f mysql   # 初始化日志
-docker compose -f docker-compose.dev.yml down       # 停止，保留数据卷
-docker compose -f docker-compose.dev.yml down -v    # 停止并清空数据（重建库时才用）
+# 根目录 .env 不在 deploy/ 下，手动调用要显式指定
+docker compose -f docker-compose.dev.yml --env-file ../.env up -d      # 启动
+docker compose -f docker-compose.dev.yml --env-file ../.env ps         # 状态（healthy 才算就绪）
+docker compose -f docker-compose.dev.yml --env-file ../.env logs -f mysql   # 初始化日志
+docker compose -f docker-compose.dev.yml --env-file ../.env down       # 停止，保留数据卷
+docker compose -f docker-compose.dev.yml --env-file ../.env down -v    # 停止并清空数据（重建库时才用）
 ```
 
 - 端口冲突先查原生服务：若此前用 apt/systemd 装过 MySQL、Redis、RabbitMQ，先 `systemctl stop mysql redis-server rabbitmq-server` 并 `systemctl disable`，否则 3306/6379/5672/15672 被占用会让容器启动失败（报 `address already in use`）。
@@ -101,7 +102,19 @@ npm run dev
 
 WSL 内把 `.\mvnw.cmd` 换成 `bash ./mvnw`。开发入口 `http://localhost:3000`（端口以 Vite 输出为准），`/api` 与 `/uploads` 转发到 `8080`。
 
-AI 方案生成走 DeepSeek，需要在启动后端前注入 `DEEPSEEK_API_KEY`（PowerShell：`$env:DEEPSEEK_API_KEY="<key>"`，只设当前窗口）。未配置时开盒会回退到 mock 方案，接口不报错，日志里能看到回退记录；要验证真实生成必须配 key。
+AI 方案生成走 OpenAI 兼容接口（默认 DeepSeek `deepseek-chat`），配置写在根目录 `.env`：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `AI_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容端点；OpenAI 官方要带 `/v1`（`https://api.openai.com/v1`） |
+| `AI_MODEL` | `deepseek-chat` | 对话模型名，按厂商文档填 |
+| `AI_API_KEY` | 空 | 未配置时开盒回退 mock 方案，接口不报错，日志有回退记录 |
+| `AI_TIMEOUT_MS` | `60000` | 读超时（毫秒） |
+| `AI_FALLBACK_ENABLED` | `true` | AI 失败时是否回退 mock |
+
+换厂商只改这几行：通义兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`、Kimi `https://api.moonshot.cn/v1`、OpenAI `https://api.openai.com/v1`。推理模型（o1/o3/gpt-5 系列）不接受 `temperature`、要求 `max_completion_tokens`，当前实现不兼容，请用 `gpt-4.1`、`gpt-4o` 这类对话模型。
+
+同一份 `.env` 里还有 `MYSQL_ROOT_PASSWORD`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`RABBITMQ_USERNAME`、`RABBITMQ_PASSWORD`、`JWT_SECRET`，未设置的项回落到 `application.properties` 的本地默认值。进程环境变量优先级高于 `.env`，两者都不必提交；改动后需重启后端才生效。
 
 - 页面能开但列表加载失败：先确认开发后端在 `8080`，只有部署演练后端 `8081` 不够。
 - 不要同时运行共用同一套 RabbitMQ 队列的两个后端实例，也不要把 Vite 暴露到公网。
@@ -129,6 +142,6 @@ E2E 会累积测试用户与订单，跑完用 `cleanup_e2e.py` 清理。压测�
 
 ## 8. 安全
 
-- `application.properties` 只放结构，数据库口令、RabbitMQ 账号、JWT 签名密钥、DeepSeek key（`DEEPSEEK_API_KEY`）通过环境变量或本机未入库配置注入。
+- `application.properties` 只保留字段名与本地默认值，数据库口令、RabbitMQ 账号、JWT 签名密钥、AI key 通过仓库根目录 `.env`（不入库）或环境变量注入。
 - 文档（含示例、截图、历史记录）不写任何具体口令、密钥、Token、验证码、个人联系方式或含用户名的本机路径；保留字段名，用占位符或环境变量名。
 - Redis 无密码、`protected-mode no` 仅限本机开发；任何对外暴露前必须改掉。

@@ -16,33 +16,40 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * DeepSeek AI 方案生成服务实现。
+ * OpenAI 兼容接口的 AI 方案生成服务实现。
  *
- * <p>通过 DeepSeek 的 OpenAI 兼容接口（`POST /chat/completions`）调用
- * `deepseek-chat` 模型生成旅行方案，再将返回的 JSON 解析为标准化 {@link SchemeOutput}。
+ * <p>通过 {@code POST {base-url}/chat/completions} 调用兼容 OpenAI 协议的模型
+ * （DeepSeek、OpenAI、通义千问兼容模式、Kimi 等），再把返回的 JSON 解析为
+ * 标准化 {@link SchemeOutput}。厂商与模型完全由配置决定：
+ * <ul>
+ *   <li>{@code app.ai.base-url}（环境变量 {@code AI_BASE_URL}）：服务地址，OpenAI 需要带 {@code /v1}</li>
+ *   <li>{@code app.ai.model}（环境变量 {@code AI_MODEL}）：模型名，如 {@code deepseek-chat}、{@code gpt-4.1}</li>
+ *   <li>{@code app.ai.api-key}（环境变量 {@code AI_API_KEY}）：对应的 API key</li>
+ * </ul>
  *
  * <p>调用流程：
  * <pre>
  * AiSchemeRequest → PromptBuilder 构建 Prompt
- *                → RestClient 调用 https://api.deepseek.com/chat/completions
+ *                → RestClient 调用 {base-url}/chat/completions
  *                → 清理 markdown 包裹
  *                → Jackson 解析 JSON → AiSchemeResponse
  *                → 转换为 SchemeOutput → 返回给调用方
  * </pre>
  *
  * <p>未配置 API key 时直接抛 {@link AiServiceException}，由调用方按
- * `app.ai.fallback-enabled` 决定是否回退到 mock 方案（见 BlindBoxSchemeServiceImpl）。
+ * app.ai.fallback-enabled 决定是否回退到 mock 方案（见 BlindBoxSchemeServiceImpl）。
  */
 @Service
-public class DeepSeekAiSchemeService implements AiSchemeService {
+public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
 
-    private static final Logger log = LoggerFactory.getLogger(DeepSeekAiSchemeService.class);
+    private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleAiSchemeService.class);
 
     /** 单次请求的最大输出 token 数。 */
     private static final int MAX_TOKENS = 4096;
@@ -54,22 +61,26 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
 
-    /** DeepSeek API key，通过环境变量 DEEPSEEK_API_KEY 注入。 */
+    /** API key，通过环境变量 AI_API_KEY 注入。 */
     private final String apiKey;
+
+    /** 接口基地址，用于日志与错误提示。 */
+    private final String baseUrl;
 
     /** 模型名称，默认 deepseek-chat。 */
     private final String model;
 
-    public DeepSeekAiSchemeService(
+    public OpenAiCompatibleAiSchemeService(
             PromptBuilder promptBuilder,
             ObjectMapper objectMapper,
-            @Value("${app.ai.deepseek.api-key:}") String apiKey,
-            @Value("${app.ai.deepseek.base-url:https://api.deepseek.com}") String baseUrl,
-            @Value("${app.ai.deepseek.model:deepseek-chat}") String model,
-            @Value("${app.ai.deepseek.timeout-ms:60000}") int timeoutMs) {
+            @Value("${app.ai.api-key:}") String apiKey,
+            @Value("${app.ai.base-url:https://api.deepseek.com}") String baseUrl,
+            @Value("${app.ai.model:deepseek-chat}") String model,
+            @Value("${app.ai.timeout-ms:60000}") int timeoutMs) {
         this.promptBuilder = promptBuilder;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
+        this.baseUrl = baseUrl;
         this.model = model;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -84,13 +95,13 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
     @Override
     public SchemeOutput generate(AiSchemeRequest request) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new AiServiceException("未配置 DeepSeek API key（环境变量 DEEPSEEK_API_KEY）");
+            throw new AiServiceException("未配置 AI API key（环境变量 AI_API_KEY）");
         }
 
         // 1. 构建 User Prompt
         String userPrompt = promptBuilder.build(request);
 
-        // 2. 调用 DeepSeek（OpenAI 兼容的 chat/completions）
+        // 2. 调用 OpenAI 兼容的 chat/completions
         ChatRequest body = new ChatRequest(
                 model,
                 List.of(
@@ -109,8 +120,14 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
                     .body(body)
                     .retrieve()
                     .body(String.class);
+        } catch (RestClientResponseException e) {
+            // 4xx/5xx：记录状态码与响应体，便于排查 key 无效、模型名写错、余额不足等问题
+            log.error("AI 接口返回错误状态: url={}/chat/completions, status={}, model={}, body={}",
+                    baseUrl, e.getStatusCode(), model, abbreviate(e.getResponseBodyAsString()));
+            throw new AiServiceException("AI 服务返回错误状态 HTTP " + e.getStatusCode().value(), e);
         } catch (Exception e) {
-            throw new AiServiceException("DeepSeek API 调用失败", e);
+            log.error("AI 接口调用异常: url={}/chat/completions, model={}", baseUrl, model, e);
+            throw new AiServiceException("AI 服务调用失败", e);
         }
 
         // 3. 提取 AI 响应文本
@@ -129,7 +146,7 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
         try {
             aiResponse = objectMapper.readValue(content, AiSchemeResponse.class);
         } catch (Exception e) {
-            log.error("AI JSON 解析失败, content={}", content);
+            log.error("AI JSON 解析失败, model={}, content={}", model, content);
             throw new AiServiceException("AI 返回的 JSON 格式不正确", e);
         }
 
@@ -149,7 +166,7 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
             JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
             return contentNode.isMissingNode() || contentNode.isNull() ? null : contentNode.asText();
         } catch (Exception e) {
-            log.error("AI 响应解析失败, raw={}", rawResponse);
+            log.error("AI 响应解析失败, raw={}", abbreviate(rawResponse));
             return null;
         }
     }
@@ -216,6 +233,14 @@ public class DeepSeekAiSchemeService implements AiSchemeService {
             return null;
         }
         return (long) Math.abs(destination.hashCode()) % 1000;
+    }
+
+    /** 截断过长的日志文本，避免把整段响应打进日志。 */
+    private static String abbreviate(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= 500 ? text : text.substring(0, 500) + "...";
     }
 
     /** OpenAI 兼容接口的消息体。 */

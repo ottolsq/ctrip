@@ -1,6 +1,6 @@
 # 部署试运行（Windows jar + WSL nginx）
 
-> 仅用于本地部署演练/答辩演示，使用 `application.properties` 中的开发凭据，禁止直接用于公网。
+> 仅用于本地部署演练/答辩演示，使用本地开发凭据（根目录 `.env` 覆盖 `application.properties` 的默认值），禁止直接用于公网。
 
 ## 布局
 
@@ -19,6 +19,7 @@ nginx 将 `/api/`、`/uploads/` 反代到 `127.0.0.1:8081`，其余路径走 SPA
 - Node/npm、Maven Wrapper 可用。
 - WSL Ubuntu 能 `apt-get download`（首次会下载 nginx 1.24 包，无需 sudo）。
 - 8081、8088 未被占用。
+- 仓库根目录有 `.env`（从 `.env.example` 复制，与 `.\deploy\middleware.ps1` 共用）；`start.sh` 会切到 `ctrip-backend` 目录启动 jar，因此读到的是 `../.env`。不配也能起，但用的是 `application.properties` 的本地默认值。
 
 ## 构建
 
