@@ -51,9 +51,6 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleAiSchemeService.class);
 
-    /** 单次请求的最大输出 token 数。 */
-    private static final int MAX_TOKENS = 4096;
-
     /** 采样温度，与切换前保持一致。 */
     private static final double TEMPERATURE = 0.7;
 
@@ -70,18 +67,28 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
     /** 模型名称，默认 deepseek-chat。 */
     private final String model;
 
+    /**
+     * 单次请求的最大输出 token 数。
+     *
+     * <p>推理型模型（如 deepseek-flash）会先输出 reasoning_content，同样计入
+     * 这个上限；太小会在 JSON 中途被截断（finish_reason=length），因此默认给到 8192。
+     */
+    private final int maxTokens;
+
     public OpenAiCompatibleAiSchemeService(
             PromptBuilder promptBuilder,
             ObjectMapper objectMapper,
             @Value("${app.ai.api-key:}") String apiKey,
             @Value("${app.ai.base-url:https://api.deepseek.com}") String baseUrl,
             @Value("${app.ai.model:deepseek-chat}") String model,
-            @Value("${app.ai.timeout-ms:60000}") int timeoutMs) {
+            @Value("${app.ai.timeout-ms:60000}") int timeoutMs,
+            @Value("${app.ai.max-tokens:8192}") int maxTokens) {
         this.promptBuilder = promptBuilder;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
         this.baseUrl = baseUrl;
         this.model = model;
+        this.maxTokens = maxTokens;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(10_000);
@@ -108,7 +115,7 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
                         new ChatMessage("system", SystemPrompts.TRAVEL_PLANNER),
                         new ChatMessage("user", userPrompt)),
                 TEMPERATURE,
-                MAX_TOKENS,
+                maxTokens,
                 false);
 
         String rawResponse;
@@ -130,10 +137,17 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
             throw new AiServiceException("AI 服务调用失败", e);
         }
 
-        // 3. 提取 AI 响应文本
-        String content = extractContent(rawResponse);
+        // 3. 提取 AI 响应文本与结束原因
+        ChatResult result = extractResult(rawResponse);
+        String content = result.content();
         if (content == null || content.isBlank()) {
             throw new AiServiceException("AI 返回的响应为空");
+        }
+        // 推理型模型的 reasoning_content 与正式回答共享输出预算；被截断时 JSON 必然不完整，
+        // 这里给出可执行的提示，避免调用方只看到笼统的“JSON 格式不正确”。
+        if ("length".equals(result.finishReason())) {
+            throw new AiServiceException("AI 输出被截断（finish_reason=length，max_tokens="
+                    + maxTokens + "），请调大 AI_MAX_TOKENS 或换用非推理模型");
         }
 
         log.debug("AI 原始响应: {}", content);
@@ -146,7 +160,7 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
         try {
             aiResponse = objectMapper.readValue(content, AiSchemeResponse.class);
         } catch (Exception e) {
-            log.error("AI JSON 解析失败, model={}, content={}", model, content);
+            log.error("AI JSON 解析失败, model={}, content={}", model, content, e);
             throw new AiServiceException("AI 返回的 JSON 格式不正确", e);
         }
 
@@ -155,19 +169,27 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
     }
 
     /**
-     * 从 OpenAI 兼容响应中提取首条消息的文本内容。
+     * 从 OpenAI 兼容响应中提取首条消息的文本内容与结束原因。
+     *
+     * <p>finish_reason 为 "length" 表示输出被 max_tokens 截断，调用方据此给出明确提示。
      */
-    private String extractContent(String rawResponse) {
+    private ChatResult extractResult(String rawResponse) {
         if (rawResponse == null || rawResponse.isBlank()) {
-            return null;
+            return new ChatResult(null, null);
         }
         try {
             JsonNode root = objectMapper.readTree(rawResponse);
-            JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
-            return contentNode.isMissingNode() || contentNode.isNull() ? null : contentNode.asText();
+            JsonNode choice = root.path("choices").path(0);
+            JsonNode contentNode = choice.path("message").path("content");
+            String content = contentNode.isMissingNode() || contentNode.isNull()
+                    ? null : contentNode.asText();
+            JsonNode finishNode = choice.path("finish_reason");
+            String finishReason = finishNode.isMissingNode() || finishNode.isNull()
+                    ? null : finishNode.asText();
+            return new ChatResult(content, finishReason);
         } catch (Exception e) {
             log.error("AI 响应解析失败, raw={}", abbreviate(rawResponse));
-            return null;
+            return new ChatResult(null, null);
         }
     }
 
@@ -241,6 +263,10 @@ public class OpenAiCompatibleAiSchemeService implements AiSchemeService {
             return "";
         }
         return text.length() <= 500 ? text : text.substring(0, 500) + "...";
+    }
+
+    /** 首条 choice 的正文与结束原因。 */
+    private record ChatResult(String content, String finishReason) {
     }
 
     /** OpenAI 兼容接口的消息体。 */

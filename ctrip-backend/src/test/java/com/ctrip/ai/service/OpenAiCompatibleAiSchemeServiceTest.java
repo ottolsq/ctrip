@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -26,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * OpenAiCompatibleAiSchemeService 的行为测试。
  *
  * <p>不依赖外网：用 JDK 自带的 {@link HttpServer} 起一个本地 OpenAI 兼容端点，
- * 验证 base-url 拼接、鉴权头、模型名与响应解析；另覆盖「未配置 key」的回退路径。
+ * 验证 base-url 拼接、鉴权头、模型名、max_tokens 与响应解析；
+ * 另覆盖「未配置 key」与「输出被 max_tokens 截断」两条失败路径。
  */
 class OpenAiCompatibleAiSchemeServiceTest {
 
@@ -42,7 +44,7 @@ class OpenAiCompatibleAiSchemeServiceTest {
 
     private static OpenAiCompatibleAiSchemeService service(String apiKey) {
         return new OpenAiCompatibleAiSchemeService(new PromptBuilder(), MAPPER, apiKey,
-                "https://api.deepseek.com", "deepseek-chat", 60_000);
+                "https://api.deepseek.com", "deepseek-chat", 60_000, 8192);
     }
 
     private static AiSchemeRequest request() {
@@ -66,18 +68,18 @@ class OpenAiCompatibleAiSchemeServiceTest {
     }
 
     @Test
-    @DisplayName("base-url 带 /v1 时拼接为 /v1/chat/completions，并带上模型名与鉴权头")
+    @DisplayName("base-url 带 /v1 时拼接为 /v1/chat/completions，并带上模型名、max_tokens 与鉴权头")
     void callsChatCompletionsUnderBaseUrlPath() throws Exception {
         AtomicReference<String> path = new AtomicReference<>();
         AtomicReference<String> authorization = new AtomicReference<>();
         AtomicReference<String> requestBody = new AtomicReference<>();
 
-        HttpServer server = startServer(path, authorization, requestBody);
+        HttpServer server = startServer(path, authorization, requestBody, SCHEME_JSON, "stop");
         try {
             int port = server.getAddress().getPort();
             OpenAiCompatibleAiSchemeService svc = new OpenAiCompatibleAiSchemeService(
                     new PromptBuilder(), MAPPER, "test-key",
-                    "http://127.0.0.1:" + port + "/v1", "gpt-4.1", 10_000);
+                    "http://127.0.0.1:" + port + "/v1", "gpt-4.1", 10_000, 8192);
 
             SchemeOutput output = svc.generate(request());
 
@@ -85,6 +87,8 @@ class OpenAiCompatibleAiSchemeServiceTest {
             assertEquals("Bearer test-key", authorization.get());
             assertTrue(requestBody.get().contains("\"model\":\"gpt-4.1\""),
                     "请求体应包含配置的模型名: " + requestBody.get());
+            assertTrue(requestBody.get().contains("\"max_tokens\":8192"),
+                    "请求体应包含配置的 max_tokens: " + requestBody.get());
             assertEquals("杭州", output.destination());
             assertEquals(2, output.days());
             assertNotNull(output.itinerary().get("day1"));
@@ -97,12 +101,13 @@ class OpenAiCompatibleAiSchemeServiceTest {
     @DisplayName("base-url 不带路径时拼接为 /chat/completions")
     void callsChatCompletionsAtRoot() throws Exception {
         AtomicReference<String> path = new AtomicReference<>();
-        HttpServer server = startServer(path, new AtomicReference<>(), new AtomicReference<>());
+        HttpServer server = startServer(path, new AtomicReference<>(), new AtomicReference<>(),
+                SCHEME_JSON, "stop");
         try {
             int port = server.getAddress().getPort();
             OpenAiCompatibleAiSchemeService svc = new OpenAiCompatibleAiSchemeService(
                     new PromptBuilder(), MAPPER, "test-key",
-                    "http://127.0.0.1:" + port, "deepseek-chat", 10_000);
+                    "http://127.0.0.1:" + port, "deepseek-chat", 10_000, 8192);
 
             svc.generate(request());
 
@@ -112,19 +117,46 @@ class OpenAiCompatibleAiSchemeServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("finish_reason=length：提示输出被截断，并指出调大 AI_MAX_TOKENS")
+    void truncatedOutputThrowsWithActionableMessage() throws Exception {
+        HttpServer server = startServer(new AtomicReference<>(), new AtomicReference<>(),
+                new AtomicReference<>(), "{\"destination\":\"杭", "length");
+        try {
+            int port = server.getAddress().getPort();
+            OpenAiCompatibleAiSchemeService svc = new OpenAiCompatibleAiSchemeService(
+                    new PromptBuilder(), MAPPER, "test-key",
+                    "http://127.0.0.1:" + port, "deepseek-flash", 10_000, 8192);
+
+            AiServiceException ex = assertThrows(AiServiceException.class,
+                    () -> svc.generate(request()));
+
+            assertTrue(ex.getMessage().contains("截断"), ex.getMessage());
+            assertTrue(ex.getMessage().contains("AI_MAX_TOKENS"), ex.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static HttpServer startServer(AtomicReference<String> path,
                                           AtomicReference<String> authorization,
-                                          AtomicReference<String> requestBody) throws Exception {
+                                          AtomicReference<String> requestBody,
+                                          String content,
+                                          String finishReason) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             path.set(exchange.getRequestURI().getPath());
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
 
-            byte[] body = MAPPER.writeValueAsBytes(Map.of(
-                    "choices", List.of(Map.of("message", Map.of(
-                            "role", "assistant",
-                            "content", SCHEME_JSON)))));
+            Map<String, Object> message = new HashMap<>();
+            message.put("role", "assistant");
+            message.put("content", content);
+            Map<String, Object> choice = new HashMap<>();
+            choice.put("message", message);
+            choice.put("finish_reason", finishReason);
+
+            byte[] body = MAPPER.writeValueAsBytes(Map.of("choices", List.of(choice)));
 
             exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
             exchange.sendResponseHeaders(200, body.length);

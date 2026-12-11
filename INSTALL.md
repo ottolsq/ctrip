@@ -110,9 +110,10 @@ AI 方案生成走 OpenAI 兼容接口（默认 DeepSeek `deepseek-chat`），�
 | `AI_MODEL` | `deepseek-chat` | 对话模型名，按厂商文档填 |
 | `AI_API_KEY` | 空 | 未配置时开盒回退 mock 方案，接口不报错，日志有回退记录 |
 | `AI_TIMEOUT_MS` | `60000` | 读超时（毫秒） |
+| `AI_MAX_TOKENS` | `8192` | 单次回复最大 token；会输出 reasoning_content 的模型与正式回答共享这份预算，给小了会把 JSON 截断 |
 | `AI_FALLBACK_ENABLED` | `true` | AI 失败时是否回退 mock |
 
-换厂商只改这几行：通义兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`、Kimi `https://api.moonshot.cn/v1`、OpenAI `https://api.openai.com/v1`。推理模型（o1/o3/gpt-5 系列）不接受 `temperature`、要求 `max_completion_tokens`，当前实现不兼容，请用 `gpt-4.1`、`gpt-4o` 这类对话模型。
+换厂商只改这几行：通义兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`、Kimi `https://api.moonshot.cn/v1`、OpenAI `https://api.openai.com/v1`。推理模型（o1/o3/gpt-5 系列）不接受 `temperature`、要求 `max_completion_tokens`，当前实现不兼容，请用 `gpt-4.1`、`gpt-4o` 这类对话模型。使用 `deepseek-flash` 这类会输出 `reasoning_content` 的模型时，推理过程与正式回答共享 `AI_MAX_TOKENS` 预算，出现「AI 输出被截断」就调大它。
 
 同一份 `.env` 里还有 `MYSQL_ROOT_PASSWORD`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`RABBITMQ_USERNAME`、`RABBITMQ_PASSWORD`、`JWT_SECRET`，未设置的项回落到 `application.properties` 的本地默认值。`RABBITMQ_USERNAME`/`PASSWORD` 同时用于 Broker 与后端：中间件脚本把它们传给容器，容器启动时写入 `conf.d` 建默认账号；这对值只在首次创建数据卷时生效，已有 `rabbitmq-data` 卷改配置不会改账号，需 `down -v` 重建卷或进容器用 `rabbitmqctl`。进程环境变量优先级高于 `.env`，两者都不必提交；改动后需重启后端才生效。
 
