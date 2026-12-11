@@ -13,6 +13,8 @@
 
 nginx 将 `/api/`、`/uploads/` 反代到 `127.0.0.1:8081`，其余路径走 SPA `index.html`。
 
+RabbitMQ 的默认账号由 `deploy/docker/rabbitmq-entrypoint.sh` 在容器启动时从根目录 `.env` 的 `RABBITMQ_USERNAME`/`RABBITMQ_PASSWORD` 写入 `conf.d`，与后端读同一对值。这对值只在首次创建数据卷时生效：已有 `rabbitmq-data` 卷要改账号，需 `docker compose down -v` 重建卷，或进容器用 `rabbitmqctl` 手工处理。
+
 ## 前置条件
 
 - Windows 已安装 JDK 25，默认路径 `/c/Program Files/Eclipse Adoptium/jdk-25.0.5.8-hotspot`（可用 `JAVA_HOME` 覆盖）。

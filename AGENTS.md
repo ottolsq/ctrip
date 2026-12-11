@@ -46,7 +46,7 @@ python ctrip-backend/scripts/run_all_e2e.py
 - Windows 11 + WSL2 Ubuntu 24.04；JDK 25（Temurin）、Node 26、MySQL 8.4、Redis 8.10、RabbitMQ 4.4
 - MySQL 库 `ctrip`；RabbitMQ 控制台 `localhost:15672`；连接凭据使用本地开发配置。
 - AI 走 OpenAI 兼容接口，配置在仓库根目录 `.env`（`AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY`，模板 `.env.example`）；未配置或无网时盲盒生成回退 mock 方案，属预期而非 bug
-- 本地配置集中在仓库根目录 `.env`（不入库）：数据库口令、RabbitMQ 账号、JWT 密钥、AI key；中间件脚本与后端共读同一份
+- 本地配置集中在仓库根目录 `.env`（不入库）：数据库口令、RabbitMQ 账号、JWT 密钥、AI key；中间件脚本与后端共读同一份。RabbitMQ 账号只在首次建卷时写入 Broker，改后需重建数据卷
 - 没有 CI：`git push` 不触发任何检查，验证只能本地跑
 
 ## 完成定义

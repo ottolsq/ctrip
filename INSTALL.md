@@ -114,7 +114,7 @@ AI 方案生成走 OpenAI 兼容接口（默认 DeepSeek `deepseek-chat`），�
 
 换厂商只改这几行：通义兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`、Kimi `https://api.moonshot.cn/v1`、OpenAI `https://api.openai.com/v1`。推理模型（o1/o3/gpt-5 系列）不接受 `temperature`、要求 `max_completion_tokens`，当前实现不兼容，请用 `gpt-4.1`、`gpt-4o` 这类对话模型。
 
-同一份 `.env` 里还有 `MYSQL_ROOT_PASSWORD`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`RABBITMQ_USERNAME`、`RABBITMQ_PASSWORD`、`JWT_SECRET`，未设置的项回落到 `application.properties` 的本地默认值。进程环境变量优先级高于 `.env`，两者都不必提交；改动后需重启后端才生效。
+同一份 `.env` 里还有 `MYSQL_ROOT_PASSWORD`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`RABBITMQ_USERNAME`、`RABBITMQ_PASSWORD`、`JWT_SECRET`，未设置的项回落到 `application.properties` 的本地默认值。`RABBITMQ_USERNAME`/`PASSWORD` 同时用于 Broker 与后端：中间件脚本把它们传给容器，容器启动时写入 `conf.d` 建默认账号；这对值只在首次创建数据卷时生效，已有 `rabbitmq-data` 卷改配置不会改账号，需 `down -v` 重建卷或进容器用 `rabbitmqctl`。进程环境变量优先级高于 `.env`，两者都不必提交；改动后需重启后端才生效。
 
 - 页面能开但列表加载失败：先确认开发后端在 `8080`，只有部署演练后端 `8081` 不够。
 - 不要同时运行共用同一套 RabbitMQ 队列的两个后端实例，也不要把 Vite 暴露到公网。
@@ -138,7 +138,7 @@ AI 方案生成走 OpenAI 兼容接口（默认 DeepSeek `deepseek-chat`），�
 | 单阶段 E2E | `python ctrip-backend/scripts/e2e_p0.py`、`e2e_admin_p11.py` … `e2e_admin_p3.py` |
 | 秒杀并发 | `python ctrip-backend/scripts/stress_blindbox.py`（仅隔离 QA 后端与独立库/vhost/Redis DB） |
 
-E2E 会累积测试用户与订单，跑完用 `cleanup_e2e.py` 清理。压测与秒杀失败回归必须在隔离环境跑，不要指向演示库。
+E2E 会累积测试用户与订单，跑完用 `cleanup_e2e.py` 清理；脚本逐个核对清理响应，有失败时打印 `CLEANUP FAIL` 明细并以非零退出码结束，看到 `CLEANUP PASS` 才表示清理干净。压测与秒杀失败回归必须在隔离环境跑，不要指向演示库。
 
 ## 8. 安全
 

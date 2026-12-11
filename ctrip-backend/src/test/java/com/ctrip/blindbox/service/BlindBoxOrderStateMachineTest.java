@@ -367,14 +367,21 @@ class BlindBoxOrderStateMachineTest {
         }
 
         @Test
-        @DisplayName("openBox：已开盒订单直接开盒 → 抛异常（入口校验拦截）")
-        void openBox_alreadyOpened_shouldThrowBusinessException() {
+        @DisplayName("openBox：已开盒订单重试 → 幂等返回 OPENED，不重复开盒")
+        void openBox_alreadyOpened_shouldReturnExistingResult() throws InterruptedException {
             BlindBoxOrder order = buildOrder(ORDER_ID, ORDER_NO, OrderStatus.OPENED);
+            BlindBoxTemplate template = buildTemplate(TEMPLATE_ID, BlindBoxType.LIMITED, 5);
             when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+            mockLockAcquired();
+            when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+            when(templateMapper.selectById(TEMPLATE_ID)).thenReturn(template);
 
-            assertThatThrownBy(() -> service.openBox(USER_ID, ORDER_NO))
-                    .isInstanceOf(BusinessException.class)
-                    .hasMessageContaining("仅已支付");
+            var response = service.openBox(USER_ID, ORDER_NO);
+
+            assertThat(response.status()).isEqualTo(OrderStatus.OPENED.name());
+            verify(orderMapper, never()).update(any(), any());
+            verify(eventPublisher, never()).publishBlindBoxOpenEvent(
+                    anyString(), anyLong(), anyLong(), any(), any());
         }
 
         @Test

@@ -127,12 +127,13 @@ const POLL_TIMEOUT_MS = 60000
 const loading = ref(true)
 const isShaking = ref(false)
 const isOpening = ref(false)
-const hasRequestedOpen = ref(false)
 const result = ref(null)
 const orderInfo = ref(null)
 const notice = ref('')
 const isOpened = computed(() => result.value !== null)
-const canOpen = computed(() => orderInfo.value?.status === 'PAID' && !hasRequestedOpen.value)
+// 只要订单仍是 PAID 就允许再次提交。POST 可能没送到服务端（网络中断/超时），
+// 此时不能把按钮永久锁死；后端对 PROCESSING / OPENED 做了幂等处理，重试不会重复开盒。
+const canOpen = computed(() => orderInfo.value?.status === 'PAID')
 const resultDays = computed(() => {
   try {
     return JSON.parse(result.value?.resultText || '{}')?.days
@@ -185,7 +186,6 @@ async function runOpenFlow(submit = false) {
       await wait(1500)
       if (!active) return
       isShaking.value = false
-      hasRequestedOpen.value = true
     }
     isOpening.value = true
     const response = await (submit ? openBlindBox(orderNo) : getBlindBoxOrder(orderNo))
@@ -209,13 +209,30 @@ async function runOpenFlow(submit = false) {
     if (orderInfo.value.status === 'OPENED') {
       const opened = await getBlindBoxResult(orderNo)
       if (active) result.value = opened.data
-    } else if (!canOpen.value) {
-      notice.value = orderInfo.value.status === 'PAID'
-        ? '尚未确认开盒请求，可继续查询订单状态。'
-        : '当前订单状态不可开盒。'
+    } else if (orderInfo.value.status === 'PAID') {
+      // 请求返回了但订单仍是 PAID，说明开盒没有生效，允许直接重试
+      notice.value = '开盒请求未确认，可点击按钮重试。'
+    } else {
+      notice.value = '当前订单状态不可开盒。'
     }
   } catch (error) {
-    if (active) ElMessage.error(error.message || '查询开盒状态失败，请重试')
+    if (!active) return
+    ElMessage.error(error.message || '开盒请求失败，请重试')
+    // 请求结果未知（可能没送达，也可能已在服务端生效）：先刷新订单状态再决定按钮文案。
+    // 只要刷新后仍是 PAID 就保持可重试；若已变成 PROCESSING / OPENED，后端幂等会接管。
+    notice.value = '开盒请求未确认，可重试。'
+    try {
+      const latest = await getBlindBoxOrder(orderNo)
+      if (active && latest?.data) {
+        orderInfo.value = latest.data
+        if (latest.data.status === 'OPENED') {
+          const opened = await getBlindBoxResult(orderNo)
+          if (active) result.value = opened.data
+        }
+      }
+    } catch {
+      // 刷新也失败时保留上一次已知状态，按钮仍可点击
+    }
   } finally {
     loading.value = false
     isShaking.value = false

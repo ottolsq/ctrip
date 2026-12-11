@@ -253,8 +253,12 @@ public class BlindBoxOrderServiceImpl implements BlindBoxOrderService {
     public OrderResponse openBox(Long userId, String orderNo) {
         BlindBoxOrder order = requireOrder(orderNo, userId);
 
-        // 仅已支付可开盒（PROCESSING 状态也允许进入——可能是前端轮询触发）
-        if (order.getStatus() != OrderStatus.PAID && order.getStatus() != OrderStatus.PROCESSING) {
+        // 仅已支付可开盒。PROCESSING 与 OPENED 也允许进入，走锁内幂等分支：
+        // - PROCESSING：可能是前端轮询或重复提交，直接返回当前状态，不重发 MQ；
+        // - OPENED：客户端没收到上次响应后重试，按接口契约返回已有结果，不重复开盒。
+        if (order.getStatus() != OrderStatus.PAID
+                && order.getStatus() != OrderStatus.PROCESSING
+                && order.getStatus() != OrderStatus.OPENED) {
             throw new BusinessException("仅已支付订单可开盒，当前状态：" + order.getStatus());
         }
 
