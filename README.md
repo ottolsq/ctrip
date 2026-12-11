@@ -11,12 +11,12 @@ P0–P3 主线已完成：用户与 JWT 双 Token、内容社区与审核、多�
 | 后端 | Java 25 + Spring Boot 3.5.13、MyBatis Plus、MySQL 8.4、Spring Security + JWT、Bucket4j |
 | 中间件 | Redis 8.10（缓存 / Redisson 锁 / Lua 预扣）、RabbitMQ 4.4（异步削峰、死信队列） |
 | 前端 | Vue 3 + Vite + Element Plus + Pinia + Axios |
-| AI | 阿里云 DashScope 通义千问（生成旅行方案） |
+| AI | DeepSeek `deepseek-chat`（OpenAI 兼容接口，生成旅行方案） |
 | 构建 | Maven Wrapper；前端 `npm` |
 
 ## 快速开始
 
-1. 启动中间件（WSL2）：`wsl -d Ubuntu-24.04 -u root -- bash -lc 'systemctl start mysql redis-server rabbitmq-server'`
+1. 启动中间件（WSL2 内的 Docker）：`.\deploy\middleware.ps1 up`（仓库根目录；首次先按 [INSTALL.md](INSTALL.md) 准备 `deploy/.env`）
 2. 导入建表与示例数据：[`ctrip-backend/docs/SQL/`](ctrip-backend/docs/SQL/)，顺序见 [INSTALL.md](INSTALL.md)
 3. 后端：`cd ctrip-backend; .\mvnw.cmd spring-boot:run`（默认 `8080`）
 4. 前端：另开终端 `cd ctrip-frontend; npm install; npm run dev`（默认 `3000`，代理到 `8080`）
@@ -57,7 +57,7 @@ ctrip/
 ## 范围与限制
 
 - 不提供机票/酒店比价与预订；不做公网部署与发版。
-- 生成旅行方案依赖 DashScope，无网时开盒失败属预期，不是 bug。
+- 生成旅行方案依赖 DeepSeek，无网或未配置 `DEEPSEEK_API_KEY` 时回退 mock 方案，开盒不失败。
 - 压测与秒杀失败回归只能在隔离 QA 环境（独立库、vhost、Redis DB）执行。
 - 没有 CI：`git push` 不触发检查，验证只能本地跑。
 

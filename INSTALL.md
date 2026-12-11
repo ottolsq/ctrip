@@ -101,6 +101,8 @@ npm run dev
 
 WSL 内把 `.\mvnw.cmd` 换成 `bash ./mvnw`。开发入口 `http://localhost:3000`（端口以 Vite 输出为准），`/api` 与 `/uploads` 转发到 `8080`。
 
+AI 方案生成走 DeepSeek，需要在启动后端前注入 `DEEPSEEK_API_KEY`（PowerShell：`$env:DEEPSEEK_API_KEY="<key>"`，只设当前窗口）。未配置时开盒会回退到 mock 方案，接口不报错，日志里能看到回退记录；要验证真实生成必须配 key。
+
 - 页面能开但列表加载失败：先确认开发后端在 `8080`，只有部署演练后端 `8081` 不够。
 - 不要同时运行共用同一套 RabbitMQ 队列的两个后端实例，也不要把 Vite 暴露到公网。
 
@@ -127,6 +129,6 @@ E2E 会累积测试用户与订单，跑完用 `cleanup_e2e.py` 清理。压测�
 
 ## 8. 安全
 
-- `application.properties` 只放结构，数据库口令、RabbitMQ 账号、JWT 签名密钥、DashScope key 通过环境变量或本机未入库配置注入。
+- `application.properties` 只放结构，数据库口令、RabbitMQ 账号、JWT 签名密钥、DeepSeek key（`DEEPSEEK_API_KEY`）通过环境变量或本机未入库配置注入。
 - 文档（含示例、截图、历史记录）不写任何具体口令、密钥、Token、验证码、个人联系方式或含用户名的本机路径；保留字段名，用占位符或环境变量名。
 - Redis 无密码、`protected-mode no` 仅限本机开发；任何对外暴露前必须改掉。

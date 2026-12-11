@@ -20,7 +20,7 @@ import java.util.Random;
 /**
  * 盲盒方案生成服务实现。
  *
- * <p>优先调用 AI（通义千问）生成真实旅行方案。
+ * <p>优先调用 AI（DeepSeek）生成真实旅行方案。
  * 当 AI 调用失败时，回退到 mock 方案，确保功能始终可用。
  */
 @Service

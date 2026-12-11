@@ -45,7 +45,7 @@ python ctrip-backend/scripts/run_all_e2e.py
 
 - Windows 11 + WSL2 Ubuntu 24.04；JDK 25（Temurin）、Node 26、MySQL 8.4、Redis 8.10、RabbitMQ 4.4
 - MySQL 库 `ctrip`；RabbitMQ 控制台 `localhost:15672`；连接凭据使用本地开发配置。
-- AI 需要 DashScope key；无网时盲盒生成失败，属预期而非 bug
+- AI 需要 DeepSeek key（`DEEPSEEK_API_KEY`）；未配置或无网时盲盒生成回退 mock 方案，属预期而非 bug
 - 没有 CI：`git push` 不触发任何检查，验证只能本地跑
 
 ## 完成定义

@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * AI 原始 JSON 响应 DTO（内部使用）。
  *
- * <p>用于反序列化 DashScope AI 返回的 JSON 文本，
+ * <p>用于反序列化 AI 服务返回的 JSON 文本，
  * 之后转换为标准化的 {@link SchemeOutput} 供业务模块使用。
  */
 public record AiSchemeResponse(

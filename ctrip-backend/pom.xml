@@ -152,13 +152,6 @@
 			<scope>test</scope>
 		</dependency>
 
-		<!-- DashScope AI SDK：通义千问 AI 集成（盲盒方案生成） -->
-		<dependency>
-			<groupId>com.alibaba</groupId>
-			<artifactId>dashscope-sdk-java</artifactId>
-			<version>2.22.15</version>
-		</dependency>
-
 		<!-- H2 内存数据库：仅用于 CI 单元测试，替换 MySQL 连接 -->
 		<dependency>
 			<groupId>com.h2database</groupId>
