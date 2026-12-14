@@ -8,6 +8,7 @@ P0–P3 主线已完成：用户与 JWT 双 Token、内容社区与审核、多�
 
 | 层 | 选型 |
 |---|---|
+| 运行环境 | Ubuntu 24.04（x86_64）+ Docker Engine / Compose v2 |
 | 后端 | Java 25 + Spring Boot 3.5.13、MyBatis Plus、MySQL 8.4、Spring Security + JWT、Bucket4j |
 | 中间件 | Redis 8.10（缓存 / Redisson 锁 / Lua 预扣）、RabbitMQ 4.4（异步削峰、死信队列） |
 | 前端 | Vue 3 + Vite + Element Plus + Pinia + Axios |
@@ -16,12 +17,13 @@ P0–P3 主线已完成：用户与 JWT 双 Token、内容社区与审核、多�
 
 ## 快速开始
 
-1. 启动中间件（WSL2 内的 Docker）：`.\deploy\middleware.ps1 up`（仓库根目录；首次按 [INSTALL.md](INSTALL.md) 把 `.env.example` 复制成根目录 `.env`）
-2. 导入建表与示例数据：[`ctrip-backend/docs/SQL/`](ctrip-backend/docs/SQL/)，顺序见 [INSTALL.md](INSTALL.md)
-3. 后端：`cd ctrip-backend; .\mvnw.cmd spring-boot:run`（默认 `8080`）
-4. 前端：另开终端 `cd ctrip-frontend; npm install; npm run dev`（默认 `3000`，代理到 `8080`）
+1. 装依赖：`sudo apt install -y docker.io docker-compose-v2 openjdk-25-jdk`，加 `docker` 组后重新登录（详见 [INSTALL.md](INSTALL.md)）
+2. 启动中间件：`./deploy/middleware.sh up`（仓库根目录；首次按 [INSTALL.md](INSTALL.md) 把 `.env.example` 复制成根目录 `.env`）
+3. 建表与示例数据由容器首次启动自动导入，见 [`ctrip-backend/docs/SQL/`](ctrip-backend/docs/SQL/)
+4. 后端：`cd ctrip-backend && ./mvnw spring-boot:run`（默认 `8080`）
+5. 前端：另开终端 `cd ctrip-frontend && npm install && npm run dev`（默认 `3000`，代理到 `8080`）
 
-组件版本、数据库脚本顺序、Redis/RabbitMQ 配置、`403` 排查与验证命令见 [INSTALL.md](INSTALL.md)。
+组件版本、数据库脚本顺序、Redis/RabbitMQ 配置、依赖下载排障与验证命令见 [INSTALL.md](INSTALL.md)。
 
 ## 目录结构
 
@@ -31,7 +33,7 @@ ctrip/
 ├── INSTALL.md             # 安装与本地运行（入库）
 ├── ctrip-backend/         # Spring Boot 后端，src + 测试 + SQL + E2E 脚本
 ├── ctrip-frontend/        # Vue 3 前端
-├── deploy/                # jar 构建与 nginx 启停
+├── deploy/                # 中间件（docker compose）、jar 构建、nginx 启停
 └── docs/                  # 本地文档（接口明细、模块设计、阶段结论），不入库
 ```
 
@@ -65,6 +67,6 @@ ctrip/
 
 | 范围 | 命令 |
 |---|---|
-| 后端测试 | `cd ctrip-backend; .\mvnw.cmd test` |
-| 前端规则 / 构建 | `cd ctrip-frontend; npm run test`、`npm run build` |
-| API 级 E2E | `python ctrip-backend/scripts/run_all_e2e.py`（需后端在 8080） |
+| 后端测试 | `cd ctrip-backend && ./mvnw test` |
+| 前端规则 / 构建 | `cd ctrip-frontend && npm run test`、`npm run build` |
+| API 级 E2E | `python3 ctrip-backend/scripts/run_all_e2e.py`（需后端在 8080） |

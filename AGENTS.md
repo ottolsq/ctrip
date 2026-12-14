@@ -2,35 +2,34 @@
 
 ## 命令
 
-```powershell
-# 中间件（WSL2 内的 Docker 容器；首次按 INSTALL.md 把根目录 .env.example 复制成 .env）
-.\deploy\middleware.ps1 up      # 启动并显示状态
-.\deploy\middleware.ps1 status  # 容器状态 + 端口可达性 + WSL 是否在线
+```bash
+# 中间件（本机 Docker 容器；首次按 INSTALL.md 把根目录 .env.example 复制成 .env）
+./deploy/middleware.sh up       # 启动并显示状态
+./deploy/middleware.sh status   # 容器状态 + 端口可达性 + Docker 版本
 ```
 
-```powershell
+```bash
 # 后端（从仓库根目录执行）
-Set-Location .\ctrip-backend
-.\mvnw.cmd spring-boot:run  # 默认 8080
-# 测试时在后端目录单独执行
-.\mvnw.cmd test
+cd ctrip-backend
+./mvnw spring-boot:run  # 默认 8080
+./mvnw test             # 测试也在后端目录单独执行
 ```
 
-```powershell
+```bash
 # 前端（另开终端，从仓库根目录执行）
-Set-Location .\ctrip-frontend
+cd ctrip-frontend
 npm install
 npm run dev                 # 默认 3000，已代理到 8080
 npm run test                # node --test，业务规则
 npm run build
 ```
 
-```powershell
+```bash
 # API 级 E2E（从仓库根目录执行，需开发后端已启动）
-python ctrip-backend/scripts/run_all_e2e.py
+python3 ctrip-backend/scripts/run_all_e2e.py
 ```
 
-在 WSL 中，从后端目录执行 `bash ./mvnw spring-boot:run` 或 `bash ./mvnw test`。启动排障见[安装与本地运行](INSTALL.md)。
+启动排障见[安装与本地运行](INSTALL.md)。
 
 ## 禁止事项
 
@@ -40,10 +39,12 @@ python ctrip-backend/scripts/run_all_e2e.py
 - 不要在没有跑过对应 `e2e_*.py` 的情况下改下单、开盒、秒杀链路
 - 不要绕过 `SecurityConfig` 的鉴权；盲盒支付回调这类白名单要显式保留在配置里
 - 不要新增依赖而不在 `pom.xml` / `package.json` 里写明用途
+- 不要把镜像地址、缓存路径写进仓库配置；这些只放本机 `~/.m2/settings.xml`、`~/.npmrc`
 
 ## 环境事实
 
-- Windows 11 + WSL2 Ubuntu 24.04；JDK 25（Temurin）、Node 26、MySQL 8.4、Redis 8.10、RabbitMQ 4.4
+- Ubuntu 24.04（Linux x86_64）；JDK 25（Temurin 或 Ubuntu 的 openjdk-25）、Node 24+、Docker Engine + Compose v2
+- 中间件跑在本机 Docker 容器里，由 `deploy/docker-compose.dev.yml` 编排：MySQL 8.4、Redis 8.10、RabbitMQ 4.4
 - MySQL 库 `ctrip`；RabbitMQ 控制台 `localhost:15672`；连接凭据使用本地开发配置。
 - AI 走 OpenAI 兼容接口，配置在仓库根目录 `.env`（`AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY`，模板 `.env.example`）；未配置或无网时盲盒生成回退 mock 方案，属预期而非 bug
 - 本地配置集中在仓库根目录 `.env`（不入库）：数据库口令、RabbitMQ 账号、JWT 密钥、AI key；中间件脚本与后端共读同一份。RabbitMQ 账号只在首次建卷时写入 Broker，改后需重建数据卷
@@ -51,7 +52,7 @@ python ctrip-backend/scripts/run_all_e2e.py
 
 ## 完成定义
 
-- 改后端接口：`.\mvnw.cmd test`（WSL：`bash ./mvnw test`）通过 + 对应 `e2e_*.py` 通过
+- 改后端接口：`cd ctrip-backend && ./mvnw test` 通过 + 对应 `e2e_*.py` 通过
 - 改前端业务规则：`npm run test` 通过；改页面：`npm run build` 通过
 - 改部署脚本：同步更新 `deploy/DEPLOYMENT.md`
 
