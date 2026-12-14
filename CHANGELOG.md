@@ -2,6 +2,11 @@
 
 ## 未发布
 
+- 开发环境从 Windows 11 + WSL2 迁到 Ubuntu 24.04 原生：中间件仍由 Docker Compose 编排，`deploy/middleware.ps1` 换成 `deploy/middleware.sh`（自带 docker/Compose/守护进程三项前置检查，`reset` 需确认）。
+- `deploy/build.sh`、`start.sh`、`stop.sh` 去掉 `wsl.exe`、`MSYS_NO_PATHCONV`、`netstat -ano`、`taskkill` 与写死的 Windows JDK 路径，改为按 `JAVA_HOME` → `PATH` 推导 JDK，按 `ss`/`pgrep` 停后端。
+- 给 `deploy/*.sh`、`deploy/nginx/*.sh`、`deploy/docker/*.sh`、`ctrip-backend/mvnw` 补可执行位，可直接 `./deploy/middleware.sh up`。
+- 删除误入库的 `ctrip-backend/bash.exe.stackdump`（Windows Git Bash 崩溃转储）。
+- 文档按 Ubuntu 重写：`AGENTS.md`、`README.md`、`INSTALL.md`、`deploy/DEPLOYMENT.md`；`INSTALL.md` 新增 Docker 安装、用户组、Maven/npm 镜像排障。
 - 优化旅行盲盒列表和详情：移动端更易阅读，列表明确提示售罄，并支持在加载失败时重试。
 - 优化首页和顶部导航的移动端布局及键盘操作，修复「立即开启」盲盒入口，并在内容加载失败或为空时保留主要导航。
 - 秒杀请求入队后不再提前提示成功。建单失败会明确提示，等待超时可在下单页重新查询，不会重复提交抢购。
