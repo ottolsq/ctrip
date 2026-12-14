@@ -24,4 +24,5 @@
 
 ## 回滚
 
-<!-- 主线上的 squash SHA + `git revert <sha>`；merge commit 用 `git revert -m 1 <merge SHA>`，先核对父节点；数据迁移写恢复或向前修复步骤。 -->
+<!-- 开 PR 时先写回滚方案（撤销方式、影响范围、数据恢复或向前修复步骤）；合并后在正文补上主线上的 squash SHA。
+     squash 提交用 `git revert <squash SHA>`；历史 merge commit 用 `git revert -m 1 <merge SHA>`（先核对父节点）。 -->
