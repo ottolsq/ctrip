@@ -114,25 +114,38 @@ done
 `./deploy/middleware.sh reset` 会同时删除 MySQL、Redis、RabbitMQ 三个数据卷。只想重导演示库时按下面执行（会清空 MySQL 里的用户、订单等数据，表与演示数据由脚本重新导入）：
 
 ```bash
+# 整段保存为脚本执行（bash temp/reseed-mysql.sh）。任一检查失败即以非零退出，不会继续删除。
+SKIP_BACKUP=0   # 确认不需要备份时改成 1
+
 # 1) 备份（建议执行；输出放 temp/，已在 .gitignore 中）
 mkdir -p temp
-docker exec ctrip-mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 ctrip' > temp/ctrip-backup.sql
+MYSQL_CONTAINER=$(docker compose -f deploy/docker-compose.dev.yml --env-file .env ps -q mysql)
+[ -n "$MYSQL_CONTAINER" ] || { echo "找不到运行中的 MySQL 容器，中止"; exit 1; }
 
-# 2) 解析当前 Compose 项目实际使用的 MySQL 卷名（COMPOSE_PROJECT_NAME 会改变前缀）
-MYSQL_VOLUME=$(docker compose -f deploy/docker-compose.dev.yml --env-file .env config --format json \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"]["mysql-data"]["name"])')
-echo "将删除数据卷：$MYSQL_VOLUME"
-
-# 3) 备份非空才删除；确认不需要备份时把下一行条件改成 true
-if [ -s temp/ctrip-backup.sql ]; then
-  docker compose -f deploy/docker-compose.dev.yml --env-file .env stop mysql
-  docker compose -f deploy/docker-compose.dev.yml --env-file .env rm -f mysql
-  docker volume rm "$MYSQL_VOLUME"
-  # 4) 重新初始化（空卷会重跑 mysql-init.sh 导入 15 个脚本）
-  docker compose -f deploy/docker-compose.dev.yml --env-file .env up -d mysql
+if [ "$SKIP_BACKUP" = "1" ]; then
+  echo "已声明跳过备份"
 else
-  echo "备份为空，未删除数据卷；确认不需要备份后把条件改为 true 再重跑第 3 步"
+  if ! docker exec "$MYSQL_CONTAINER" sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 ctrip' > temp/ctrip-backup.sql; then
+    echo "备份失败，中止（未删除数据卷）"; exit 1
+  fi
+  [ -s temp/ctrip-backup.sql ] || { echo "备份为空，中止"; exit 1; }
 fi
+
+# 2) 解析同一个 Compose 项目实际使用的卷名，并核对容器挂载的就是它
+MYSQL_VOLUME=$(docker compose -f deploy/docker-compose.dev.yml --env-file .env config --format json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"]["mysql-data"]["name"])') \
+  || { echo "无法解析卷名，中止"; exit 1; }
+[ -n "$MYSQL_VOLUME" ] || { echo "卷名为空，中止"; exit 1; }
+MOUNTED=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$MYSQL_CONTAINER")
+[ "$MOUNTED" = "$MYSQL_VOLUME" ] || { echo "容器挂载($MOUNTED)与待删卷($MYSQL_VOLUME)不一致，中止"; exit 1; }
+
+# 3) 只停并删除 MySQL 容器与数据卷
+docker compose -f deploy/docker-compose.dev.yml --env-file .env stop mysql
+docker compose -f deploy/docker-compose.dev.yml --env-file .env rm -f mysql
+docker volume rm "$MYSQL_VOLUME"
+
+# 4) 重新初始化（空卷会重跑 mysql-init.sh 导入 15 个脚本）
+docker compose -f deploy/docker-compose.dev.yml --env-file .env up -d mysql
 ```
 
 重建后 `docker compose ... ps` 显示 `healthy`、日志出现 `[init-sql] done` 才表示导入完成。
