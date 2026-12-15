@@ -119,12 +119,14 @@ SKIP_BACKUP=0   # 确认不需要备份时改成 1
 
 # 1) 备份（建议执行；输出放 temp/，已在 .gitignore 中）
 mkdir -p temp
-MYSQL_CONTAINER=$(docker compose -f deploy/docker-compose.dev.yml --env-file .env ps -q mysql)
-[ -n "$MYSQL_CONTAINER" ] || { echo "找不到运行中的 MySQL 容器，中止"; exit 1; }
+MYSQL_CONTAINER=$(docker compose -f deploy/docker-compose.dev.yml --env-file .env ps -aq mysql)
+[ -n "$MYSQL_CONTAINER" ] || { echo "找不到 MySQL 容器（含已停止），中止"; exit 1; }
 
 if [ "$SKIP_BACKUP" = "1" ]; then
   echo "已声明跳过备份"
 else
+  [ "$(docker inspect -f '{{.State.Running}}' "$MYSQL_CONTAINER")" = "true" ] \
+    || { echo "备份需要 MySQL 运行中，先执行 ./deploy/middleware.sh up"; exit 1; }
   if ! docker exec "$MYSQL_CONTAINER" sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 ctrip' > temp/ctrip-backup.sql; then
     echo "备份失败，中止（未删除数据卷）"; exit 1
   fi
