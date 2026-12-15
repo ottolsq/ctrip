@@ -85,6 +85,8 @@ docker compose -f docker-compose.dev.yml --env-file ../.env down -v    # 停止�
 
 建库与导入由 MySQL 容器在**数据卷首次初始化**时自动完成：`deploy/docker/mysql-init.sh` 按固定顺序导入 `ctrip-backend/docs/SQL` 下 15 个脚本。数据卷已存在时不会重复执行；要重建库用 `./deploy/middleware.sh reset` 后再 `up`。
 
+初始化脚本的 `mysql` 调用固定使用 `utf8mb4`（2026-12 修复）：容器内 `LANG` 为空时客户端默认 `latin1`，会把 UTF-8 的种子 SQL 双重编码成乱码。该设置只对**首次初始化**生效；已有数据卷里的历史乱码不会自动修复，需要按下面「只重建 MySQL 数据卷」重导。
+
 需要往已有的 MySQL 实例手工导入时（仓库根目录执行）：
 
 ```bash
@@ -106,6 +108,25 @@ done
 - `ctrip_p3_compliance.sql` 使用 `CREATE TABLE IF NOT EXISTS`，可重复执行。
 - 示例数据含 5 个用户、5 个目的地、6 篇攻略、8 条行程、5 个盲盒模板；`ctrip_admin_seed.sql` 提供 `ADMIN` 与 `CONTENT_OPERATOR` 种子账号，账号口令自行在本地设定，不要写进任何文档或命令。
 - 连接串需要 `useSSL=false&allowPublicKeyRetrieval=true`：MySQL 8 默认 `caching_sha2_password`，非 SSL 连接需允许公钥检索（仅开发环境）。
+
+### 只重建 MySQL 数据卷（保留 Redis / RabbitMQ）
+
+`./deploy/middleware.sh reset` 会同时删除 MySQL、Redis、RabbitMQ 三个数据卷。只想重导演示库时按下面执行（会清空 MySQL 里的用户、订单等数据，表与演示数据由脚本重新导入）：
+
+```bash
+# 1) 备份（可选；输出放 temp/，已在 .gitignore 中）
+docker exec ctrip-mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 ctrip' > temp/ctrip-backup.sql
+
+# 2) 只停并删除 MySQL 容器与数据卷
+docker compose -f deploy/docker-compose.dev.yml --env-file .env stop mysql
+docker compose -f deploy/docker-compose.dev.yml --env-file .env rm -f mysql
+docker volume rm ctrip-dev_mysql-data
+
+# 3) 重新初始化（空卷会重跑 mysql-init.sh 导入 15 个脚本）
+docker compose -f deploy/docker-compose.dev.yml --env-file .env up -d mysql
+```
+
+重建后 `docker compose ... ps` 显示 `healthy`、日志出现 `[init-sql] done` 才表示导入完成。
 
 ## 4. Redis 与 RabbitMQ
 
