@@ -24,7 +24,8 @@ files=(
 
 for f in "${files[@]}"; do
   echo "[init-sql] import $f"
-  mysql --protocol=socket -uroot -p"$MYSQL_ROOT_PASSWORD" ctrip < "/init-sql/$f"
+  # 容器内 LANG 为空时客户端默认 latin1，会把 UTF-8 脚本双重编码；必须显式指定 utf8mb4。
+  mysql --protocol=socket -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 ctrip < "/init-sql/$f"
 done
 
 echo "[init-sql] done"
