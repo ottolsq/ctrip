@@ -22,7 +22,7 @@ RabbitMQ 的默认账号由 `deploy/docker/rabbitmq-entrypoint.sh` 在容器启�
 - 能 `apt-get download`（首次会下载 nginx 1.24 的 deb 包，解包到 `~/.local`，不需要 sudo；要求 apt 列表已更新过）。
 - 8081、8088 未被占用：`ss -ltnp | grep -E ':(8081|8088)'`。
 - 仓库根目录有 `.env`（从 `.env.example` 复制，与 `./deploy/middleware.sh` 共用）；`start.sh` 会切到 `ctrip-backend` 目录启动 jar，因此读到的是 `../.env`。不配也能起，但用的是 `application.properties` 的本地默认值。
-- 种子数据的字符集修复只对数据卷首次初始化生效；已有数据卷里的历史乱码不会因升级自动修复，只重导 MySQL 的步骤见[安装与本地运行](../INSTALL.md)第 3 节「只重建 MySQL 数据卷」。
+- 种子数据的字符集修复只对数据卷首次初始化生效；已有数据卷里的历史乱码不会因升级自动修复，需先停后端再整体重建数据卷，步骤见[安装与本地运行](../INSTALL.md)第 3 节「已有数据卷：重导演示库」。
 
 ## 构建
 
