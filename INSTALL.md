@@ -85,6 +85,8 @@ docker compose -f docker-compose.dev.yml --env-file ../.env down -v    # 停止�
 
 建库与导入由 MySQL 容器在**数据卷首次初始化**时自动完成：`deploy/docker/mysql-init.sh` 按固定顺序导入 `ctrip-backend/docs/SQL` 下 15 个脚本。数据卷已存在时不会重复执行；要重建库用 `./deploy/middleware.sh reset` 后再 `up`。
 
+初始化脚本的 `mysql` 调用固定使用 `utf8mb4`（2026-12 修复）：容器内 `LANG` 为空时客户端默认 `latin1`，会把 UTF-8 的种子 SQL 双重编码成乱码。该设置只对**首次初始化**生效；已有数据卷里的历史乱码不会自动修复，需要按下面「已有数据卷：重导演示库」重导。
+
 需要往已有的 MySQL 实例手工导入时（仓库根目录执行）：
 
 ```bash
@@ -106,6 +108,20 @@ done
 - `ctrip_p3_compliance.sql` 使用 `CREATE TABLE IF NOT EXISTS`，可重复执行。
 - 示例数据含 5 个用户、5 个目的地、6 篇攻略、8 条行程、5 个盲盒模板；`ctrip_admin_seed.sql` 提供 `ADMIN` 与 `CONTENT_OPERATOR` 种子账号，账号口令自行在本地设定，不要写进任何文档或命令。
 - 连接串需要 `useSSL=false&allowPublicKeyRetrieval=true`：MySQL 8 默认 `caching_sha2_password`，非 SSL 连接需允许公钥检索（仅开发环境）。
+
+### 已有数据卷：重导演示库（全量重建）
+
+初始化脚本的字符集修复只对数据卷**首次初始化**生效，已有数据卷里的乱码不会自动修复。重导的做法是整体重建三个数据卷（MySQL、Redis、RabbitMQ）：本地开发的 Redis 与 RabbitMQ 不存放需要保留的数据，而且必须一起清空——秒杀库存键和待消费的订单消息都按旧库的模板/用户 ID 记账，只换 MySQL 会和新库对不上。
+
+重建会清空 MySQL 里的全部数据（含手工创建的用户、订单和 E2E 遗留数据），演示数据由初始化脚本重新导入。需要保留数据时，先自行导出并确认文件可用；本文不提供备份脚本。
+
+以下命令均在仓库根目录执行：
+
+1. 停后端（RabbitMQ 消费者在后端进程里，停后端即停消费）：部署演练用 `bash deploy/stop.sh`；开发模式（`./mvnw spring-boot:run`）在终端按 Ctrl+C 结束。
+2. 清空数据卷：`./deploy/middleware.sh reset`，按提示输入 `yes`（脚本里可用 `reset -y` 跳过确认）。
+3. 重新启动：`./deploy/middleware.sh up`。
+4. 等三个容器显示 `healthy`，且 MySQL 日志出现 `[init-sql] done`：`docker compose -f deploy/docker-compose.dev.yml --env-file .env logs mysql | grep 'init-sql\] done'`。
+5. 再启动后端。
 
 ## 4. Redis 与 RabbitMQ
 
